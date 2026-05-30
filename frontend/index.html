@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="fr" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ASR — Arbre Binaire de Recherche</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              violet: {
+                950: "#0F0A1A",
+                900: "#1A1030",
+                800: "#2D1F5E",
+                700: "#3D2B6B",
+                600: "#534AB7",
+                500: "#7C3AED",
+                400: "#A78BFA",
+                300: "#C4B5FD",
+              },
+            },
+            fontFamily: {
+              mono: ["'Courier New'", "monospace"],
+            },
+          },
+        },
+      };
+    </script>
+
+    <!-- D3.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+
+    <!-- Module WASM généré par emcc -->
+    <script src="wasm/arbre.js"></script>
+
+    <style>
+      /* Scrollbar violet sombre */
+      ::-webkit-scrollbar {
+        width: 4px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0f0a1a;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #3d2b6b;
+        border-radius: 2px;
+      }
+
+      /* Transition accordéon */
+      .acc-contenu {
+        transition: all 0.2s ease;
+      }
+
+      /* Tooltip */
+      #tooltip {
+        position: fixed;
+        display: none;
+        z-index: 50;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+
+  <body
+    class="bg-violet-950 text-gray-300 font-mono h-full flex flex-col overflow-hidden"
+  >
+    <!-- ── LOADER ── -->
+    <div
+      id="loader"
+      class="fixed inset-0 flex items-center justify-center bg-violet-950 z-50"
+    >
+      <div class="text-center">
+        <div class="text-violet-500 text-4xl font-bold mb-4 animate-pulse">
+          ASR
+        </div>
+        <p class="text-gray-500 text-sm">Chargement du module WebAssembly...</p>
+      </div>
+    </div>
+
+    <!-- ── APP (caché jusqu'au chargement WASM) ── -->
+    <div id="app" class="hidden h-full flex flex-col">
+      <!-- ════ ZONE HAUTE : Logo + Stats ════ -->
+      <header class="border-b border-violet-800 flex-shrink-0">
+        <!-- Ligne supérieure : séparation complète -->
+        <div class="border-b border-violet-900 px-6 py-1">
+          <span class="text-violet-700 text-xs"
+            >═══════════════════════════════════════</span
+          >
+        </div>
+
+        <div class="flex divide-x divide-violet-800">
+          <!-- Colonne gauche : Logo + auteurs -->
+          <div class="flex-1 px-8 py-4 flex flex-col justify-center">
+            <!-- ASCII art simplifié en CSS -->
+            <div
+              class="text-violet-500 font-bold text-3xl tracking-widest mb-1 select-none"
+            >
+              ASR
+            </div>
+            <div class="text-violet-400 text-sm mb-1">
+              Arbre Binaire de Recherche
+            </div>
+            <div class="text-gray-600 text-xs mb-3">
+              Projet C · WebAssembly · D3.js
+            </div>
+
+            <div class="border-t border-violet-900 pt-2 space-y-0.5">
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">Développé par</span>
+                <span class="text-violet-400">Dupont &amp; Martin</span>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">Université</span>
+                <span class="text-violet-400">ESTIN · 2024-2025</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Séparateur vertical visible -->
+          <div class="w-px bg-violet-800"></div>
+
+          <!-- Colonne droite : statistiques dynamiques -->
+          <div class="w-64 px-6 py-4 flex-shrink-0">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="text-violet-500">◈</span>
+              <span class="text-xs font-bold text-gray-300">Statistiques</span>
+            </div>
+            <div class="border-t border-violet-900 pt-2 space-y-1">
+              <!-- Chaque stat : label gris + valeur violet -->
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">taille</span>
+                <span id="stat-taille" class="text-violet-300 font-mono"
+                  >0</span
+                >
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">hauteur</span>
+                <span id="stat-hauteur" class="text-violet-300 font-mono"
+                  >-1</span
+                >
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">feuilles</span>
+                <span id="stat-feuilles" class="text-violet-300 font-mono"
+                  >0</span
+                >
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">équilibré</span>
+                <span id="stat-equilibre" class="text-purple-300 font-mono"
+                  >✓ oui</span
+                >
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">minimum</span>
+                <span id="stat-min" class="text-violet-300 font-mono">—</span>
+              </div>
+              <div class="flex justify-between text-xs">
+                <span class="text-gray-600">maximum</span>
+                <span id="stat-max" class="text-violet-300 font-mono">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Séparateur bas header -->
+        <div class="border-t border-violet-900 px-6 py-0.5">
+          <span class="text-violet-800 text-xs"
+            >────────────────────────────────────────</span
+          >
+        </div>
+      </header>
+
+      <!-- ════ ZONE BASSE : Menu accordéon + Visualisation ════ -->
+      <main class="flex flex-1 overflow-hidden divide-x divide-violet-800">
+        <!-- ── Panneau gauche : Accordéon ── -->
+        <aside
+          class="w-80 flex-shrink-0 flex flex-col overflow-hidden border-r border-violet-800"
+        >
+          <div class="flex-1 overflow-y-auto px-2 py-2 space-y-0.5">
+            <!-- SECTION 1 : Modifications -->
+            <div>
+              <button
+                data-accordeon="modif"
+                class="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-violet-900 rounded border border-transparent transition-colors duration-150"
+              >
+                <span class="fleche text-gray-600 w-3">▶</span>
+                <span class="text-violet-500">◈</span>
+                <span class="text-gray-400">Modifications</span>
+              </button>
+              <div
+                id="acc-modif"
+                class="acc-contenu hidden pl-4 pr-2 pb-2 space-y-2"
+              >
+                <div class="border-t border-violet-900 pt-2 space-y-3">
+                  <!-- Insérer -->
+                  <div>
+                    <label class="text-gray-600 text-xs block mb-1"
+                      >Insérer un élément</label
+                    >
+                    <div class="flex gap-1">
+                      <input
+                        id="input-inserer"
+                        type="number"
+                        placeholder="42"
+                        class="flex-1 bg-violet-900 border border-violet-700 rounded px-2 py-1 text-xs text-violet-300 focus:outline-none focus:border-violet-500"
+                      />
+                      <button
+                        id="btn-inserer"
+                        class="px-2 py-1 bg-violet-800 hover:bg-violet-700 text-violet-300 text-xs rounded transition-colors"
+                      >
+                        ＋
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Insérer multiple -->
+                  <div>
+                    <label class="text-gray-600 text-xs block mb-1"
+                      >Insérer plusieurs</label
+                    >
+                    <input
+                      id="input-inserer-multi"
+                      type="text"
+                      placeholder="10 20 30 40"
+                      class="w-full bg-violet-900 border border-violet-700 rounded px-2 py-1 text-xs text-violet-300 focus:outline-none focus:border-violet-500 mb-1"
+                    />
+                    <button
+                      id="btn-inserer-multi"
+                      class="w-full px-2 py-1 bg-violet-800 hover:bg-violet-700 text-violet-300 text-xs rounded transition-colors"
+                    >
+                      Insérer tout
+                    </button>
+                  </div>
+
+                  <!-- Supprimer -->
+                  <div>
+                    <label class="text-gray-600 text-xs block mb-1"
+                      >Supprimer un élément</label
+                    >
+                    <div class="flex gap-1">
+                      <input
+                        id="input-supprimer"
+                        type="number"
+                        placeholder="42"
+                        class="flex-1 bg-violet-900 border border-violet-700 rounded px-2 py-1 text-xs text-violet-300 focus:outline-none focus:border-violet-500"
+                      />
+                      <button
+                        id="btn-supprimer"
+                        class="px-2 py-1 bg-red-950 hover:bg-red-900 text-red-400 text-xs rounded transition-colors"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Vider -->
+                  <button
+                    id="btn-vider"
+                    class="w-full px-2 py-1 border border-red-950 hover:bg-red-950 text-red-800 hover:text-red-400 text-xs rounded transition-colors"
+                  >
+                    Vider l'arbre
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECTION 2 : Consultation -->
+            <div>
+              <button
+                data-accordeon="consult"
+                class="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-violet-900 rounded border border-transparent transition-colors duration-150"
+              >
+                <span class="fleche text-gray-600 w-3">▶</span>
+                <span class="text-violet-500">◉</span>
+                <span class="text-gray-400">Consultation</span>
+              </button>
+              <div
+                id="acc-consult"
+                class="acc-contenu hidden pl-4 pr-2 pb-2 space-y-2"
+              >
+                <div class="border-t border-violet-900 pt-2 space-y-3">
+                  <!-- Rechercher -->
+                  <div>
+                    <label class="text-gray-600 text-xs block mb-1"
+                      >Rechercher</label
+                    >
+                    <div class="flex gap-1">
+                      <input
+                        id="input-rechercher"
+                        type="number"
+                        placeholder="42"
+                        class="flex-1 bg-violet-900 border border-violet-700 rounded px-2 py-1 text-xs text-violet-300 focus:outline-none focus:border-violet-500"
+                      />
+                      <button
+                        id="btn-rechercher"
+                        class="px-2 py-1 bg-violet-800 hover:bg-violet-700 text-violet-300 text-xs rounded transition-colors"
+                      >
+                        🔍
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Chemins -->
+                  <button
+                    id="btn-chemins"
+                    class="w-full px-2 py-1 bg-violet-900 hover:bg-violet-800 text-violet-400 text-xs rounded transition-colors"
+                  >
+                    Afficher les chemins
+                  </button>
+                  <div
+                    id="zone-chemins"
+                    class="hidden bg-violet-950 border border-violet-900 rounded p-2 space-y-0.5 max-h-32 overflow-y-auto"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECTION 3 : Parcours -->
+            <div>
+              <button
+                data-accordeon="parcours"
+                class="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-violet-900 rounded border border-transparent transition-colors duration-150"
+              >
+                <span class="fleche text-gray-600 w-3">▶</span>
+                <span class="text-violet-500">◎</span>
+                <span class="text-gray-400">Parcours</span>
+              </button>
+              <div
+                id="acc-parcours"
+                class="acc-contenu hidden pl-4 pr-2 pb-2 space-y-2"
+              >
+                <div class="border-t border-violet-900 pt-2 space-y-2">
+                  <button
+                    id="btn-infixe"
+                    class="w-full px-2 py-1 bg-violet-900 hover:bg-violet-800 text-violet-400 text-xs rounded text-left transition-colors"
+                  >
+                    Infixe <span class="text-gray-600">(G → P → D)</span>
+                  </button>
+                  <button
+                    id="btn-prefixe"
+                    class="w-full px-2 py-1 bg-violet-900 hover:bg-violet-800 text-violet-400 text-xs rounded text-left transition-colors"
+                  >
+                    Préfixe <span class="text-gray-600">(P → G → D)</span>
+                  </button>
+                  <button
+                    id="btn-postfixe"
+                    class="w-full px-2 py-1 bg-violet-900 hover:bg-violet-800 text-violet-400 text-xs rounded text-left transition-colors"
+                  >
+                    Postfixe <span class="text-gray-600">(G → D → P)</span>
+                  </button>
+
+                  <!-- Zone d'affichage du parcours -->
+                  <div
+                    id="zone-parcours"
+                    class="hidden bg-violet-950 border border-violet-900 rounded p-2 text-xs text-gray-400 font-mono break-all max-h-24 overflow-y-auto"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECTION 4 : Avancé -->
+            <div>
+              <button
+                data-accordeon="avance"
+                class="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-violet-900 rounded border border-transparent transition-colors duration-150"
+              >
+                <span class="fleche text-gray-600 w-3">▶</span>
+                <span class="text-violet-500">◇</span>
+                <span class="text-gray-400">Avancé</span>
+              </button>
+              <div
+                id="acc-avance"
+                class="acc-contenu hidden pl-4 pr-2 pb-2 space-y-2"
+              >
+                <div class="border-t border-violet-900 pt-2 space-y-3">
+                  <!-- Aléatoire -->
+                  <div>
+                    <label class="text-gray-600 text-xs block mb-1"
+                      >Valeurs aléatoires</label
+                    >
+                    <div class="flex gap-1">
+                      <input
+                        id="input-aleatoire"
+                        type="number"
+                        placeholder="10"
+                        class="flex-1 bg-violet-900 border border-violet-700 rounded px-2 py-1 text-xs text-violet-300 focus:outline-none focus:border-violet-500"
+                      />
+                      <button
+                        id="btn-aleatoire"
+                        class="px-2 py-1 bg-violet-800 hover:bg-violet-700 text-violet-300 text-xs rounded transition-colors"
+                      >
+                        🎲
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── Bas du panneau gauche : message + aide ── -->
+          <div class="border-t border-violet-800 flex-shrink-0">
+            <!-- Message de retour -->
+            <div
+              id="zone-message"
+              class="px-3 py-2 border-b border-violet-900 opacity-0 transition-opacity duration-300"
+            >
+              <div class="flex items-start gap-2">
+                <div
+                  id="msg-point"
+                  class="w-2 h-2 rounded-full mt-1.5 flex-shrink-0 bg-purple-500"
+                ></div>
+                <p
+                  id="msg-texte"
+                  class="text-gray-500 text-xs leading-relaxed"
+                ></p>
+              </div>
+            </div>
+
+            <!-- Aide contextuelle -->
+            <div class="px-3 py-2 flex items-start gap-2">
+              <span class="text-blue-900 text-xs flex-shrink-0 mt-0.5">?</span>
+              <p id="zone-aide" class="text-gray-600 text-xs leading-relaxed">
+                Sélectionnez une section pour commencer.
+              </p>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ── Panneau droit : Visualisation D3 ── -->
+        <section class="flex-1 flex flex-col overflow-hidden">
+          <!-- Titre de la zone de visualisation -->
+          <div
+            class="border-b border-violet-900 px-4 py-1.5 flex items-center gap-2 flex-shrink-0"
+          >
+            <span class="text-violet-700 text-xs">◎</span>
+            <span class="text-gray-600 text-xs">Visualisation de l'arbre</span>
+            <span class="ml-auto text-gray-700 text-xs"
+              >scroll pour zoomer · drag pour déplacer</span
+            >
+          </div>
+
+          <!-- Conteneur D3 — prend tout l'espace restant -->
+          <!-- Conteneur D3 — prend tout l'espace restant -->
+          <div
+            id="viz-container"
+            class="flex-1 overflow-hidden relative"
+            style="cursor: grab"
+          >
+            <!-- SVG principal -->
+            <svg
+              id="tree-svg"
+              width="100%"
+              height="100%"
+              style="background: transparent"
+            >
+              <defs>
+                <!-- Filtre glow pour les nœuds spéciaux -->
+                <filter id="glow">
+                  <feGaussianBlur stdDeviation="2.5" result="b" />
+                  <feMerge>
+                    <feMergeNode in="b" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <!-- Groupe principal — transformé par zoom/pan -->
+              <g id="tree-g"></g>
+            </svg>
+
+            <!-- État vide — affiché quand l'arbre est vide -->
+            <div
+              id="empty-state"
+              style="
+                display: none;
+                position: absolute;
+                inset: 0;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                pointer-events: none;
+              "
+            >
+              <svg
+                viewBox="0 0 60 52"
+                fill="none"
+                stroke="#3D2B6B"
+                style="width: 52px; height: 44px"
+              >
+                <circle cx="30" cy="9" r="8" stroke-width="1.4" />
+                <circle cx="13" cy="39" r="6.5" stroke-width="1.4" />
+                <circle cx="47" cy="39" r="6.5" stroke-width="1.4" />
+                <line x1="30" y1="17" x2="13" y2="32.5" stroke-width="1.2" />
+                <line x1="30" y1="17" x2="47" y2="32.5" stroke-width="1.2" />
+              </svg>
+              <div style="font-size: 14px; color: #3d2b6b">Arbre vide</div>
+              <div style="font-size: 11px; color: #3d2b6b">
+                Insérez des valeurs pour visualiser l'arbre
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Tooltip surbrillance nœud -->
+    <div
+      id="tooltip"
+      class="bg-violet-900 border border-violet-700 rounded px-3 py-2 shadow-lg text-xs"
+    ></div>
+
+    <!-- Scripts en modules ES6 -->
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

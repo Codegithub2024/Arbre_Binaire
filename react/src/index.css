@@ -1,0 +1,58 @@
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
+
+@import "tailwindcss";
+
+::-webkit-scrollbar {
+  width: 3px;
+}
+::-webkit-scrollbar-track {
+  background: #10131a;
+}
+::-webkit-scrollbar-thumb {
+  background: #283047;
+  border-radius: 2px;
+}
+
+/* react-d3-tree — surcharger les styles par défaut */
+.rd3t-link {
+  stroke: #333d58 !important;
+  stroke-width: 1.5px !important;
+}
+.rd3t-node circle,
+.rd3t-leaf-node circle {
+  stroke-width: 1.5px !important;
+  transition:
+    fill 0.15s,
+    stroke 0.15s;
+}
+
+html,
+body,
+#root {
+  height: 100vh;
+  overflow: hidden;
+  background: #0b0d12;
+  color: #ccd6f6;
+  font-family: "JetBrains Mono", monospace;
+}
+
+@theme {
+  --color-bg: #0b0d12;
+  --color-bg2: #10131a;
+  --color-bg3: #161923;
+  --color-bg4: #1c2030;
+  --color-border: #1e2436;
+  --color-green: #2ecc8a;
+  --color-green2: #3dffa0;
+  --color-red: #ff4f6d;
+  --color-blue: #4faeff;
+  --color-amber: #ffba3d;
+  --color-purple: #b07aff;
+  --color-teal: #3ddfff;
+  --color-text1: #ccd6f6;
+  --color-text2: #7b89a8;
+  --color-text3: #3d4a63;
+
+  --font-mono: "JetBrains Mono", "Courier New", monospace;
+  --font-sans: "Space Grotesk", sans-serif;
+}
